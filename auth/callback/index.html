@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tesla OAuth callback</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #f4f6f8;
+      --card: #ffffff;
+      --text: #111827;
+      --muted: #4b5563;
+      --border: #d1d5db;
+      --accent: #111827;
+      --accent-text: #ffffff;
+      --ok: #065f46;
+      --err: #991b1b;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0f172a;
+        --card: #111827;
+        --text: #f9fafb;
+        --muted: #9ca3af;
+        --border: #374151;
+        --accent: #f9fafb;
+        --accent-text: #111827;
+        --ok: #6ee7b7;
+        --err: #fca5a5;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+    main {
+      width: min(720px, 100%);
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 28px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.08);
+    }
+    h1 { margin: 0 0 8px; font-size: 1.4rem; }
+    p { margin: 0 0 20px; color: var(--muted); line-height: 1.5; }
+    .field { margin-bottom: 16px; }
+    label {
+      display: block;
+      font-size: 0.85rem;
+      font-weight: 600;
+      margin-bottom: 6px;
+    }
+    .row {
+      display: flex;
+      gap: 8px;
+      align-items: stretch;
+    }
+    code {
+      flex: 1;
+      display: block;
+      width: 100%;
+      min-height: 42px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.9rem;
+      line-height: 1.4;
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: transparent;
+      color: var(--text);
+      word-break: break-all;
+      white-space: pre-wrap;
+    }
+    button {
+      border: 0;
+      border-radius: 10px;
+      padding: 0 14px;
+      background: var(--accent);
+      color: var(--accent-text);
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    .status { min-height: 1.25rem; margin: 8px 0 0; font-size: 0.9rem; }
+    .status.ok { color: var(--ok); }
+    .status.err { color: var(--err); }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Tesla OAuth callback</h1>
+    <p>Copy the authorization code and paste it back into Grok Bot to finish Tesla Fleet API setup.</p>
+
+    <div class="field">
+      <label for="code">Authorization code</label>
+      <div class="row">
+        <code id="code"></code>
+        <button type="button" id="copy-code">Copy</button>
+      </div>
+    </div>
+
+    <div class="field">
+      <label for="state">State</label>
+      <div class="row">
+        <code id="state"></code>
+        <button type="button" id="copy-state">Copy</button>
+      </div>
+    </div>
+
+    <p class="status" id="status" role="status"></p>
+  </main>
+  <script>
+    (function () {
+      var params = new URLSearchParams(window.location.search);
+      var code = params.get("code") || "";
+      var state = params.get("state") || "";
+      var error = params.get("error") || "";
+      var errorDescription = params.get("error_description") || "";
+
+      var codeEl = document.getElementById("code");
+      var stateEl = document.getElementById("state");
+      var copyCodeBtn = document.getElementById("copy-code");
+      var copyStateBtn = document.getElementById("copy-state");
+      var statusEl = document.getElementById("status");
+
+      codeEl.textContent = code || "—";
+      stateEl.textContent = state || "—";
+
+      if (error) {
+        statusEl.className = "status err";
+        statusEl.textContent = errorDescription
+          ? "OAuth error: " + error + " — " + errorDescription
+          : "OAuth error: " + error;
+      } else if (!code) {
+        statusEl.className = "status err";
+        statusEl.textContent = "No authorization code was found in the callback URL.";
+      } else {
+        statusEl.className = "status ok";
+        statusEl.textContent = "Authorization code received. Copy it and return to Grok Bot.";
+      }
+
+      copyCodeBtn.disabled = !code;
+      copyStateBtn.disabled = !state;
+
+      function copyText(value, successMessage) {
+        if (!value) return;
+        function showCopied() {
+          statusEl.className = "status ok";
+          statusEl.textContent = successMessage;
+        }
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(value).then(showCopied).catch(function () {
+            fallbackCopy(value, showCopied);
+          });
+        } else {
+          fallbackCopy(value, showCopied);
+        }
+      }
+
+      function fallbackCopy(value, onSuccess) {
+        var helper = document.createElement("textarea");
+        helper.value = value;
+        helper.setAttribute("readonly", "");
+        helper.style.position = "absolute";
+        helper.style.left = "-9999px";
+        document.body.appendChild(helper);
+        helper.select();
+        try {
+          document.execCommand("copy");
+          onSuccess();
+        } catch (e) {
+          statusEl.className = "status err";
+          statusEl.textContent = "Copy failed. Select the value and copy it manually.";
+        }
+        document.body.removeChild(helper);
+      }
+
+      copyCodeBtn.addEventListener("click", function () {
+        copyText(code, "Authorization code copied.");
+      });
+      copyStateBtn.addEventListener("click", function () {
+        copyText(state, "State copied.");
+      });
+    })();
+  </script>
+</body>
+</html>
